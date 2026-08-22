@@ -3,14 +3,18 @@ package io.github.adsa06.ormsql.repository;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import io.github.adsa06.cbm.CustomBundleManager;
@@ -29,11 +33,6 @@ public class SimpleRepository implements Repository {
         this.bundle = bundle;
     }
 
-    private String resolveColumnName(Field field) {
-        String columnName = field.getAnnotation(Column.class).name(); // Default: ""
-        return columnName.length() > 0 ? columnName : field.getName();
-    }
-
     // Falta manejo de herencia
     @Override
     public <T> List<T> find(Class<T> type) throws ObjectRelationMappingException {
@@ -42,62 +41,36 @@ public class SimpleRepository implements Repository {
         if (!type.isAnnotationPresent(Table.class))
             throw new IllegalStateException("Class " + type.getName() + " is not annotated with @Table");
 
-        String tableName = type.getAnnotation(Table.class).name();
+        EntityMetadata<T> meta = resolveMetadata(type);
 
-        List<Field> fields = List.of(type.getDeclaredFields()).stream()
-                .filter(f -> f.isAnnotationPresent(Column.class))
-                .filter(f -> !Modifier.isStatic(f.getModifiers()))
-                .toList();
-
-        String columns = fields.stream()
-                .map(this::resolveColumnName)
-                .collect(Collectors.joining(", "));
-
-        Constructor<T> constructor;
-        try {
-            constructor = type.getDeclaredConstructor();
-            constructor.setAccessible(true);
-        } catch (NoSuchMethodException | SecurityException e) {
-            throw new ObjectRelationMappingException("Cannot access an empty constructor");
-        }
-
+        String dataName = meta.columns().keySet().stream().collect(Collectors.joining(", "));
         try (Statement stmt = conn.createStatement();
-                ResultSet rs = stmt.executeQuery(bundle.getString("select", columns, tableName))) {
+                ResultSet rs = stmt.executeQuery(bundle.getString("select", dataName, meta.tableName()))) {
 
             while (rs.next()) {
-                T instance = constructor.newInstance();
+                T instance = meta.constructor().newInstance();
 
-                for (Field f : fields) {
-                    Method method;
-                    try {
-                        String methodName = "set" + f.getName().substring(0, 1).toUpperCase()
-                                + f.getName().substring(1);
-                        method = type.getMethod(methodName, f.getType());
-                        method.setAccessible(true);
-
-                        method.invoke(instance, rs.getObject(resolveColumnName(f)));
-                    } catch (NoSuchMethodException
-                            | SecurityException
-                            | IllegalAccessException
-                            | InvocationTargetException
-                            | SQLException e) {
-                        throw new ObjectRelationMappingException("Cannot set field");
-                    }
+                for (Map.Entry<String, ColumnMetadata<T>> entry : meta.columns().entrySet()) {
+                    entry.getValue().setter().accept(instance, rs.getObject(entry.getKey()));
                 }
+
                 entities.add(instance);
             }
 
-        } catch (SQLException
-                | InstantiationException
+        } catch (SQLException e) {
+            throw new ObjectRelationMappingException("Exception in the statment or resultset", e);
+        } catch (InstantiationException
                 | IllegalAccessException
                 | IllegalArgumentException
                 | InvocationTargetException e) {
-            throw new ObjectRelationMappingException("Cannot instantiate the object");
+            throw new ObjectRelationMappingException("Cannot instantiate the object", e);
         }
 
         return entities;
     }
 
+    // La query no esta terminada, necesito el preparestatement, y poner
+    // predicate.getParams()
     @Override
     public <T> List<T> find(Class<T> type, Predicate predicate) throws ObjectRelationMappingException {
         List<T> entities = new ArrayList<>();
@@ -105,58 +78,36 @@ public class SimpleRepository implements Repository {
         if (!type.isAnnotationPresent(Table.class))
             throw new IllegalStateException("Class " + type.getName() + " is not annotated with @Table");
 
-        String tableName = type.getAnnotation(Table.class).name();
+        EntityMetadata<T> meta = resolveMetadata(type);
 
-        List<Field> fields = List.of(type.getDeclaredFields()).stream()
-                .filter(f -> f.isAnnotationPresent(Column.class))
-                .filter(f -> !Modifier.isStatic(f.getModifiers()))
-                .toList();
+        String dataName = meta.columns().keySet().stream().collect(Collectors.joining(", "));
+        try (PreparedStatement stmt = conn.prepareStatement(
+                bundle.getString("selectWhere", dataName,
+                        meta.tableName(), predicate.toSql(bundle)))) {
 
-        String columns = fields.stream()
-                .map(this::resolveColumnName)
-                .collect(Collectors.joining(", "));
-
-        Constructor<T> constructor;
-        try {
-            constructor = type.getDeclaredConstructor();
-            constructor.setAccessible(true);
-        } catch (NoSuchMethodException | SecurityException e) {
-            throw new ObjectRelationMappingException("Cannot access an empty constructor");
-        }
-
-        try (Statement stmt = conn.createStatement();
-                ResultSet rs = stmt
-                        .executeQuery(bundle.getString("selectWhere", columns, tableName, predicate.toSql(bundle)))) {
-
-            while (rs.next()) {
-                T instance = constructor.newInstance();
-
-                for (Field f : fields) {
-                    Method method;
-                    try {
-                        String methodName = "set" + f.getName().substring(0, 1).toUpperCase()
-                                + f.getName().substring(1);
-                        method = type.getMethod(methodName, f.getType());
-                        method.setAccessible(true);
-
-                        method.invoke(instance, rs.getObject(resolveColumnName(f)));
-                    } catch (NoSuchMethodException
-                            | SecurityException
-                            | IllegalAccessException
-                            | InvocationTargetException
-                            | SQLException e) {
-                        throw new ObjectRelationMappingException("Cannot set field");
-                    }
-                }
-                entities.add(instance);
+            List<Object> objects = predicate.getParams();
+            for (int i = 0; i < objects.size(); i++) {
+                stmt.setObject(i + 1, objects.get(i));
             }
 
-        } catch (SQLException
-                | InstantiationException
+            try (ResultSet rs = stmt.executeQuery()) {
+                while (rs.next()) {
+                    T instance = meta.constructor().newInstance();
+
+                    for (Map.Entry<String, ColumnMetadata<T>> entry : meta.columns().entrySet()) {
+                        entry.getValue().setter().accept(instance, rs.getObject(entry.getKey()));
+                    }
+                    entities.add(instance);
+                }
+            }
+
+        } catch (SQLException e) {
+            throw new ObjectRelationMappingException("Exception in the statment or resultset", e);
+        } catch (InstantiationException
                 | IllegalAccessException
                 | IllegalArgumentException
                 | InvocationTargetException e) {
-            throw new ObjectRelationMappingException("Cannot instantiate the object");
+            throw new ObjectRelationMappingException("Cannot instantiate the object", e);
         }
 
         return entities;
@@ -208,5 +159,60 @@ public class SimpleRepository implements Repository {
     public <T> T update(T entity) {
         // TODO Auto-generated method stub
         throw new UnsupportedOperationException("Unimplemented method 'update'");
+    }
+
+    // A ver eso lo tengo q cachear en un mapa, y utilizar Map.computeIfAbsent(key,
+    // function)
+    @Override
+    public <T> EntityMetadata<T> resolveMetadata(Class<T> type) throws ObjectRelationMappingException {
+        String tableName = type.getAnnotation(Table.class).name();
+
+        List<Field> fields = List.of(type.getDeclaredFields()).stream()
+                .filter(f -> f.isAnnotationPresent(Column.class))
+                .filter(f -> !Modifier.isStatic(f.getModifiers()))
+                .toList();
+
+        Constructor<T> constructor;
+        try {
+            constructor = type.getDeclaredConstructor();
+            constructor.setAccessible(true);
+        } catch (NoSuchMethodException | SecurityException e) {
+            throw new ObjectRelationMappingException(
+                    "An empty constructor of type " + type.getSimpleName() + " cannot be accessed", e);
+        }
+
+        Map<String, ColumnMetadata<T>> columns = new HashMap<>();
+
+        for (Field f : fields) {
+            String columnName = f.getAnnotation(Column.class).name();
+            if (columnName.length() <= 0)
+                columnName = f.getName();
+
+            BiConsumer<T, Object> setter = (instance, value) -> {
+                try {
+                    f.setAccessible(true);
+                    f.set(instance, value);
+                } catch (IllegalArgumentException | IllegalAccessException e) {
+                    throw new ObjectRelationMappingException(
+                            "The value of field " + f.getName() + " in " + type.getSimpleName() + " could not be set",
+                            e);
+                }
+            };
+
+            Consumer<T> getter = (instance) -> {
+                try {
+                    f.setAccessible(true);
+                    f.get(instance);
+                } catch (IllegalArgumentException | IllegalAccessException e) {
+                    throw new ObjectRelationMappingException("The value of field " + f.getName() + " in "
+                            + type.getSimpleName() + " could not be retrieved", e);
+                }
+            };
+
+            ColumnMetadata<T> column = new ColumnMetadata<>(setter, getter);
+            columns.put(columnName, column);
+        }
+
+        return new EntityMetadata<T>(tableName, columns, constructor);
     }
 }

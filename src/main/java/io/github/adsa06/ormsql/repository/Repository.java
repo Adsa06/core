@@ -1,6 +1,10 @@
 package io.github.adsa06.ormsql.repository;
 
+import java.lang.reflect.Constructor;
 import java.util.List;
+import java.util.Map;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 import io.github.adsa06.ormsql.exception.ObjectRelationMappingException;
 import io.github.adsa06.ormsql.query.predicate.Predicate;
@@ -19,4 +23,10 @@ public interface Repository {
     <T> int update(Class<T> type, Predicate predicate);
     <T> List<T> update(List<T> entitys);
     <T> T update(T entity);
+
+
+    record ColumnMetadata<T>(BiConsumer<T, Object> setter, Consumer<T> getter) {}
+    record EntityMetadata<T>(String tableName, Map<String, ColumnMetadata<T>> columns, Constructor<T> constructor) {}
+
+    <T> EntityMetadata<T> resolveMetadata(Class<T> type) throws ObjectRelationMappingException;
 }

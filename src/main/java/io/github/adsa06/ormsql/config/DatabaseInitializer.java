@@ -21,7 +21,7 @@ public class DatabaseInitializer {
         return DriverManager.getConnection(jdbc);
     }
 
-    public SimpleRepository getSimpleDao() throws SQLException {
-        return new SimpleRepository(getConnection(), bundle);
+    public <T> SimpleRepository<T> getSimpleDao(Class<T> type) throws SQLException {
+        return new SimpleRepository<T>(getConnection(), bundle, type);
     }
 }

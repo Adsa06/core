@@ -14,7 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
-import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import io.github.adsa06.cbm.CustomBundleManager;
@@ -23,31 +23,31 @@ import io.github.adsa06.ormsql.mapping.annotation.Column;
 import io.github.adsa06.ormsql.mapping.annotation.Table;
 import io.github.adsa06.ormsql.query.predicate.Predicate;
 
-public class SimpleRepository implements Repository {
+public class SimpleRepository<T> implements Repository<T> {
 
     private Connection conn;
     private CustomBundleManager bundle;
+    private Class<T> type;
+    private EntityMetadata<T> meta;
 
-    public SimpleRepository(Connection connection, CustomBundleManager bundle) {
+    public SimpleRepository(Connection connection, CustomBundleManager bundle, Class<T> type) {
         this.conn = connection;
         this.bundle = bundle;
+        this.type = type;
+        meta = resolveMetadata();
     }
 
-    // Falta manejo de herencia
     @Override
-    public <T> List<T> find(Class<T> type) throws ObjectRelationMappingException {
+    public List<T> find() throws ObjectRelationMappingException {
         List<T> entities = new ArrayList<>();
-
-        if (!type.isAnnotationPresent(Table.class))
-            throw new IllegalStateException("Class " + type.getName() + " is not annotated with @Table");
-
-        EntityMetadata<T> meta = resolveMetadata(type);
 
         String dataName = meta.columns().keySet().stream().collect(Collectors.joining(", "));
         try (Statement stmt = conn.createStatement();
                 ResultSet rs = stmt.executeQuery(bundle.getString("select", dataName, meta.tableName()))) {
 
             while (rs.next()) {
+
+                // Esto lo puedo modularizar para utilizarlo en los 2 find
                 T instance = meta.constructor().newInstance();
 
                 for (Map.Entry<String, ColumnMetadata<T>> entry : meta.columns().entrySet()) {
@@ -72,13 +72,8 @@ public class SimpleRepository implements Repository {
     // La query no esta terminada, necesito el preparestatement, y poner
     // predicate.getParams()
     @Override
-    public <T> List<T> find(Class<T> type, Predicate predicate) throws ObjectRelationMappingException {
+    public List<T> find(Predicate predicate) throws ObjectRelationMappingException {
         List<T> entities = new ArrayList<>();
-
-        if (!type.isAnnotationPresent(Table.class))
-            throw new IllegalStateException("Class " + type.getName() + " is not annotated with @Table");
-
-        EntityMetadata<T> meta = resolveMetadata(type);
 
         String dataName = meta.columns().keySet().stream().collect(Collectors.joining(", "));
         try (PreparedStatement stmt = conn.prepareStatement(
@@ -114,57 +109,92 @@ public class SimpleRepository implements Repository {
     }
 
     @Override
-    public <T> List<T> save(List<T> entitys) {
+    public List<T> save(List<T> entities) {
+        if (entities == null || entities.isEmpty())
+            return entities;
+
+        // String dataName = meta.columns().keySet().stream().collect(Collectors.joining(", "));
+        // try (Statement stmt = conn.createStatement();
+        //         ResultSet rs = stmt.executeQuery(bundle.getString("select", dataName, meta.tableName()))) {
+
+        //     while (rs.next()) {
+
+        //         // Esto lo puedo modularizar para utilizarlo en los 2 find
+        //         T instance = meta.constructor().newInstance();
+
+        //         for (Map.Entry<String, ColumnMetadata<T>> entry : meta.columns().entrySet()) {
+        //             entry.getValue().setter().accept(instance, rs.getObject(entry.getKey()));
+        //         }
+
+        //         entities.add(instance);
+        //     }
+
+        // } catch (SQLException e) {
+        //     throw new ObjectRelationMappingException("Exception in the statment or resultset", e);
+        // } catch (InstantiationException
+        //         | IllegalAccessException
+        //         | IllegalArgumentException
+        //         | InvocationTargetException e) {
+        //     throw new ObjectRelationMappingException("Cannot instantiate the object", e);
+        // }
+
+        return entities;
+    }
+
+    @Override
+    public T save(T entity) {
         // TODO Auto-generated method stub
         throw new UnsupportedOperationException("Unimplemented method 'save'");
     }
 
     @Override
-    public <T> T save(T entity) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'save'");
-    }
-
-    @Override
-    public <T> int delete(Class<T> type, Predicate predicate) {
+    public int delete(Predicate predicate) {
         // TODO Auto-generated method stub
         throw new UnsupportedOperationException("Unimplemented method 'delete'");
     }
 
     @Override
-    public <T> boolean delete(List<T> entity) {
+    public boolean delete(List<T> entities) {
         // TODO Auto-generated method stub
         throw new UnsupportedOperationException("Unimplemented method 'delete'");
     }
 
     @Override
-    public <T> boolean delete(T entity) {
+    public boolean delete(T entity) {
         // TODO Auto-generated method stub
         throw new UnsupportedOperationException("Unimplemented method 'delete'");
     }
 
     @Override
-    public <T> int update(Class<T> type, Predicate predicate) {
+    public int update(Predicate predicate) {
         // TODO Auto-generated method stub
         throw new UnsupportedOperationException("Unimplemented method 'update'");
     }
 
     @Override
-    public <T> List<T> update(List<T> entitys) {
+    public List<T> update(List<T> entities) {
         // TODO Auto-generated method stub
         throw new UnsupportedOperationException("Unimplemented method 'update'");
     }
 
     @Override
-    public <T> T update(T entity) {
+    public T update(T entity) {
         // TODO Auto-generated method stub
         throw new UnsupportedOperationException("Unimplemented method 'update'");
     }
 
     // A ver eso lo tengo q cachear en un mapa, y utilizar Map.computeIfAbsent(key,
     // function)
+    // Esta cacheada en la instancia del SimpleRepository
     @Override
-    public <T> EntityMetadata<T> resolveMetadata(Class<T> type) throws ObjectRelationMappingException {
+    public EntityMetadata<T> resolveMetadata() throws ObjectRelationMappingException {
+
+        if(type.getSuperclass() != null && type.getSuperclass() != Object.class)
+            throw new ObjectRelationMappingException("Superclasses are not supported");
+
+        if (!type.isAnnotationPresent(Table.class))
+            throw new IllegalStateException("Class " + type.getName() + " is not annotated with @Table");
+
         String tableName = type.getAnnotation(Table.class).name();
 
         List<Field> fields = List.of(type.getDeclaredFields()).stream()
@@ -199,10 +229,10 @@ public class SimpleRepository implements Repository {
                 }
             };
 
-            Consumer<T> getter = (instance) -> {
+            Function<T, Object> getter = (instance) -> {
                 try {
                     f.setAccessible(true);
-                    f.get(instance);
+                    return f.get(instance);
                 } catch (IllegalArgumentException | IllegalAccessException e) {
                     throw new ObjectRelationMappingException("The value of field " + f.getName() + " in "
                             + type.getSimpleName() + " could not be retrieved", e);

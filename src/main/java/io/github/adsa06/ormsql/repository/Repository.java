@@ -4,29 +4,29 @@ import java.lang.reflect.Constructor;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
-import java.util.function.Consumer;
+import java.util.function.Function;
 
 import io.github.adsa06.ormsql.exception.ObjectRelationMappingException;
 import io.github.adsa06.ormsql.query.predicate.Predicate;
 
-public interface Repository {
-    <T> List<T> find(Class<T> type) throws ObjectRelationMappingException;
-    <T> List<T> find(Class<T> type, Predicate predicate) throws ObjectRelationMappingException;
+public interface Repository<T> {
+    List<T> find() throws ObjectRelationMappingException;
+    List<T> find(Predicate predicate) throws ObjectRelationMappingException;
 
-    <T> List<T> save(List<T> entitys);
-    <T> T save(T entity);
+    List<T> save(List<T> entities);
+    T save(T entity);
 
-    <T> int delete(Class<T> type, Predicate predicate);
-    <T> boolean delete(List<T> entity);
-    <T> boolean delete(T entity);
+    int delete(Predicate predicate);
+    boolean delete(List<T> entities);
+    boolean delete(T entity);
 
-    <T> int update(Class<T> type, Predicate predicate);
-    <T> List<T> update(List<T> entitys);
-    <T> T update(T entity);
+    int update(Predicate predicate);
+    List<T> update(List<T> entities);
+    T update(T entity);
 
 
-    record ColumnMetadata<T>(BiConsumer<T, Object> setter, Consumer<T> getter) {}
+    record ColumnMetadata<T>(BiConsumer<T, Object> setter, Function<T, Object> getter) {}
     record EntityMetadata<T>(String tableName, Map<String, ColumnMetadata<T>> columns, Constructor<T> constructor) {}
 
-    <T> EntityMetadata<T> resolveMetadata(Class<T> type) throws ObjectRelationMappingException;
+    EntityMetadata<T> resolveMetadata() throws ObjectRelationMappingException;
 }

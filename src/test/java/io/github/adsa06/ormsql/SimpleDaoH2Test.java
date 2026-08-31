@@ -36,9 +36,9 @@ class SimpleDaoH2Test {
 
     @Test
     void findAllMapsH2RowsToAnnotatedEntity() throws SQLException, ObjectRelationMappingException {
-        SimpleRepository repository = new DatabaseInitializer(JDBC_URL, Dialect.H2).getSimpleDao();
+        SimpleRepository<User> repository = new DatabaseInitializer(JDBC_URL, Dialect.H2).getSimpleDao(User.class);
 
-        List<User> users = repository.find(User.class);
+        List<User> users = repository.find();
 
         assertEquals(2, users.size());
         assertEquals(new User(1, "Ada"), users.get(0));
@@ -54,17 +54,17 @@ class SimpleDaoH2Test {
             statement.executeUpdate("INSERT INTO users (id, name) VALUES (7, 'Linus')");
         }
 
-        SimpleRepository repository = new DatabaseInitializer(JDBC_URL, Dialect.H2).getSimpleDao();
-        List<UserWithDefaultColumns> users = repository.find(UserWithDefaultColumns.class);
+        SimpleRepository<UserWithDefaultColumns> repository = new DatabaseInitializer(JDBC_URL, Dialect.H2).getSimpleDao(UserWithDefaultColumns.class);
+        List<UserWithDefaultColumns> users = repository.find();
 
         assertEquals(List.of(new UserWithDefaultColumns(7, "Linus")), users);
     }
 
     @Test
     void findAllRejectsEntityWithoutTableAnnotation() throws SQLException, ObjectRelationMappingException {
-        SimpleRepository repository = new DatabaseInitializer(JDBC_URL, Dialect.H2).getSimpleDao();
+        DatabaseInitializer databaseInitializer = new DatabaseInitializer(JDBC_URL, Dialect.H2);
 
-        assertThrows(IllegalStateException.class, () -> repository.find(UnmappedUser.class));
+        assertThrows(IllegalStateException.class, () -> databaseInitializer.getSimpleDao(UnmappedUser.class));
     }
 
     @Table(name = "users")

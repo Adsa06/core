@@ -5,13 +5,16 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 
 import io.github.adsa06.cbm.CustomBundleManager;
+import io.github.adsa06.ormsql.repository.KeyValueRepositry;
 import io.github.adsa06.ormsql.repository.SimpleRepository;
+import io.github.adsa06.ormsql.repository.SingleRowRepositry;
 
 public class DatabaseInitializer {
 
     private String jdbc;
     private CustomBundleManager bundle;
 
+    // Tengo q generar las tablas al generar el dao?
     public DatabaseInitializer(String jdbc, Dialect dialect) throws SQLException {
         this.jdbc = jdbc;
         bundle = new CustomBundleManager("dialect.dialect", dialect.getName());
@@ -21,7 +24,15 @@ public class DatabaseInitializer {
         return DriverManager.getConnection(jdbc);
     }
 
-    public <T> SimpleRepository<T> getSimpleDao(Class<T> type) throws SQLException {
-        return new SimpleRepository<T>(getConnection(), bundle, type);
+    public <T> SimpleRepository<T> getSimpleRepository(Class<T> type) {
+        return new SimpleRepository<T>(this::getConnection, bundle, type);
+    }
+
+    public <T> SingleRowRepositry<T> getSingleRowRepositry(Class<T> type) {
+        return new SingleRowRepositry<T>(this::getConnection, bundle, type);
+    }
+
+    public <T> KeyValueRepositry<T> getKeyValueRepositry(Class<T> type) {
+        return new KeyValueRepositry<T>(this::getConnection, bundle, type);
     }
 }

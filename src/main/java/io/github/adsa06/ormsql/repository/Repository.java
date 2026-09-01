@@ -1,32 +1,79 @@
 package io.github.adsa06.ormsql.repository;
 
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 
 import io.github.adsa06.ormsql.exception.ObjectRelationMappingException;
-import io.github.adsa06.ormsql.query.predicate.Predicate;
+import io.github.adsa06.ormsql.mapping.annotation.Column;
+import io.github.adsa06.ormsql.mapping.annotation.Table;
 
 public interface Repository<T> {
-    List<T> find() throws ObjectRelationMappingException;
-    List<T> find(Predicate predicate) throws ObjectRelationMappingException;
-
-    List<T> save(List<T> entities);
-    T save(T entity);
-
-    int delete(Predicate predicate);
-    boolean delete(List<T> entities);
-    boolean delete(T entity);
-
-    int update(Predicate predicate);
-    List<T> update(List<T> entities);
-    T update(T entity);
-
 
     record ColumnMetadata<T>(BiConsumer<T, Object> setter, Function<T, Object> getter) {}
     record EntityMetadata<T>(String tableName, Map<String, ColumnMetadata<T>> columns, Constructor<T> constructor) {}
 
-    EntityMetadata<T> resolveMetadata() throws ObjectRelationMappingException;
+    default EntityMetadata<T> resolveMetadata(Class<T> type) throws ObjectRelationMappingException {
+
+        if (type.getSuperclass() != null && type.getSuperclass() != Object.class)
+            throw new ObjectRelationMappingException("Superclasses are not supported");
+
+        if (!type.isAnnotationPresent(Table.class))
+            throw new IllegalStateException("Class " + type.getName() + " is not annotated with @Table");
+
+        String tableName = type.getAnnotation(Table.class).name();
+
+        List<Field> fields = List.of(type.getDeclaredFields()).stream()
+                .filter(f -> f.isAnnotationPresent(Column.class))
+                .filter(f -> !Modifier.isStatic(f.getModifiers()))
+                .toList();
+
+        Constructor<T> constructor;
+        try {
+            constructor = type.getDeclaredConstructor();
+            constructor.setAccessible(true);
+        } catch (NoSuchMethodException | SecurityException e) {
+            throw new ObjectRelationMappingException(
+                    "An empty constructor of type " + type.getSimpleName() + " cannot be accessed", e);
+        }
+
+        Map<String, ColumnMetadata<T>> columns = new HashMap<>();
+
+        for (Field f : fields) {
+            String columnName = f.getAnnotation(Column.class).name();
+            if (columnName.length() <= 0)
+                columnName = f.getName();
+
+            BiConsumer<T, Object> setter = (instance, value) -> {
+                try {
+                    f.setAccessible(true);
+                    f.set(instance, value);
+                } catch (IllegalArgumentException | IllegalAccessException e) {
+                    throw new ObjectRelationMappingException(
+                            "The value of field " + f.getName() + " in " + type.getSimpleName() + " could not be set",
+                            e);
+                }
+            };
+
+            Function<T, Object> getter = (instance) -> {
+                try {
+                    f.setAccessible(true);
+                    return f.get(instance);
+                } catch (IllegalArgumentException | IllegalAccessException e) {
+                    throw new ObjectRelationMappingException("The value of field " + f.getName() + " in "
+                            + type.getSimpleName() + " could not be retrieved", e);
+                }
+            };
+
+            ColumnMetadata<T> column = new ColumnMetadata<>(setter, getter);
+            columns.put(columnName, column);
+        }
+
+        return new EntityMetadata<T>(tableName, columns, constructor);
+    }
 }

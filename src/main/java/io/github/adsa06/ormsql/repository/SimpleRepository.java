@@ -7,6 +7,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -18,9 +19,9 @@ import io.github.adsa06.ormsql.query.predicate.Predicate;
 
 public class SimpleRepository<T> implements Repository<T> {
 
-    private ThrowingSupplier<Connection> connection;
-    private CustomBundleManager bundle;
-    private EntityMetadata<T> meta;
+    private final ThrowingSupplier<Connection> connection;
+    private final CustomBundleManager bundle;
+    private final EntityMetadata<T> meta;
 
     public SimpleRepository(ThrowingSupplier<Connection> connection, CustomBundleManager bundle, Class<T> type) {
         this.connection = connection;
@@ -31,10 +32,10 @@ public class SimpleRepository<T> implements Repository<T> {
     public List<T> find() throws ObjectRelationMappingException {
         List<T> entities = new ArrayList<>();
 
-        String dataName = meta.columns().keySet().stream().collect(Collectors.joining(", "));
+        String dataName = String.join(", ", meta.columns().keySet());
         try (Connection conn = connection.get();
-                Statement stmt = conn.createStatement();
-                ResultSet rs = stmt.executeQuery(bundle.getString("select", dataName, meta.tableName()))) {
+             Statement stmt = conn.createStatement();
+             ResultSet rs = stmt.executeQuery(bundle.getString("select", dataName, meta.tableName()))) {
 
             while (rs.next()) {
 
@@ -52,9 +53,9 @@ public class SimpleRepository<T> implements Repository<T> {
         } catch (SQLException e) {
             throw new ObjectRelationMappingException("Exception in the statment or resultset", e);
         } catch (InstantiationException
-                | IllegalAccessException
-                | IllegalArgumentException
-                | InvocationTargetException e) {
+                 | IllegalAccessException
+                 | IllegalArgumentException
+                 | InvocationTargetException e) {
             throw new ObjectRelationMappingException("Cannot instantiate the object", e);
         }
 
@@ -64,11 +65,11 @@ public class SimpleRepository<T> implements Repository<T> {
     public List<T> find(Predicate predicate) throws ObjectRelationMappingException {
         List<T> entities = new ArrayList<>();
 
-        String dataName = meta.columns().keySet().stream().collect(Collectors.joining(", "));
+        String dataName = String.join(", ", meta.columns().keySet());
         try (Connection conn = connection.get();
-                PreparedStatement stmt = conn.prepareStatement(
-                        bundle.getString("selectWhere", dataName,
-                                meta.tableName(), predicate.toSql(bundle)))) {
+             PreparedStatement stmt = conn.prepareStatement(
+                     bundle.getString("selectWhere", dataName,
+                             meta.tableName(), predicate.toSql(bundle)))) {
 
             List<Object> objects = predicate.getParams();
             for (int i = 0; i < objects.size(); i++) {
@@ -89,9 +90,9 @@ public class SimpleRepository<T> implements Repository<T> {
         } catch (SQLException e) {
             throw new ObjectRelationMappingException("Exception in the statment or resultset", e);
         } catch (InstantiationException
-                | IllegalAccessException
-                | IllegalArgumentException
-                | InvocationTargetException e) {
+                 | IllegalAccessException
+                 | IllegalArgumentException
+                 | InvocationTargetException e) {
             throw new ObjectRelationMappingException("Cannot instantiate the object", e);
         }
 
@@ -105,8 +106,31 @@ public class SimpleRepository<T> implements Repository<T> {
     }
 
     public T save(T entity) {
-        // TODO Auto-generated method stub
         throw new UnsupportedOperationException("Unimplemented method 'save'");
+
+        // String dataName =
+        // meta.columns().keySet().stream().collect(Collectors.joining(", "));
+        // String insertValues = String.join(", ",
+        // Collections.nCopies(meta.columns().size(), "?"));
+
+        // try (Connection conn = connection.get();
+        // PreparedStatement stmt = conn.prepareStatement(
+        // bundle.getString("selectWhere", meta.tableName(),
+        // dataName, insertValues))) {
+
+        // for (int i = 0; i < meta.columns().size(); i++) {
+        // stmt.setObject(i + 1, objects.get(i));
+        // }
+
+        // } catch (SQLException e) {
+        // throw new ObjectRelationMappingException("Exception in the statment or
+        // resultset", e);
+        // } catch (InstantiationException
+        // | IllegalAccessException
+        // | IllegalArgumentException
+        // | InvocationTargetException e) {
+        // throw new ObjectRelationMappingException("Cannot instantiate the object", e);
+        // }
     }
 
     public int delete(Predicate predicate) {
@@ -122,8 +146,22 @@ public class SimpleRepository<T> implements Repository<T> {
     }
 
     public boolean delete(T entity) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'delete'");
+        // delete=DELETE FROM {0} WHERE {1} = ?;
+        String idName = meta.idName().orElseThrow(() -> new ObjectRelationMappingException("To delete an object, you must have a field with the “Column” and “Id” annotations."));
+        Object args = meta.columns().get(idName).getter().apply(entity);
+        try (Connection conn = connection.get();
+             PreparedStatement stmt = conn.prepareStatement(
+                     bundle.getString("delete", meta.tableName(), idName))) {
+
+            stmt.setObject(1, args);
+
+        } catch (SQLException e) {
+            throw new ObjectRelationMappingException("Exception in the statment or resultset", e);
+        } catch (IllegalArgumentException e) {
+            throw new ObjectRelationMappingException("Cannot instantiate the object", e);
+        }
+
+        return false;
     }
 
     public int update(Predicate predicate) {

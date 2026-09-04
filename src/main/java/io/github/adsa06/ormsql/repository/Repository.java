@@ -6,22 +6,24 @@ import java.lang.reflect.Modifier;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 
 import io.github.adsa06.ormsql.exception.ObjectRelationMappingException;
 import io.github.adsa06.ormsql.mapping.annotation.Column;
+import io.github.adsa06.ormsql.mapping.annotation.Id;
 import io.github.adsa06.ormsql.mapping.annotation.Table;
 
 public interface Repository<T> {
 
     record ColumnMetadata<T>(BiConsumer<T, Object> setter, Function<T, Object> getter) {}
-    record EntityMetadata<T>(String tableName, Map<String, ColumnMetadata<T>> columns, Constructor<T> constructor) {}
+    record EntityMetadata<T>(String tableName, Map<String, ColumnMetadata<T>> columns, Constructor<T> constructor, Optional<String> idName) {}
 
     default EntityMetadata<T> resolveMetadata(Class<T> type) throws ObjectRelationMappingException {
 
         if (type.getSuperclass() != null && type.getSuperclass() != Object.class)
-            throw new ObjectRelationMappingException("Superclasses are not supported");
+            throw new ObjectRelationMappingException("Superclasses are not supported for the class " + type.getSimpleName());
 
         if (!type.isAnnotationPresent(Table.class))
             throw new IllegalStateException("Class " + type.getName() + " is not annotated with @Table");
@@ -32,6 +34,19 @@ public interface Repository<T> {
                 .filter(f -> f.isAnnotationPresent(Column.class))
                 .filter(f -> !Modifier.isStatic(f.getModifiers()))
                 .toList();
+
+        List<Field> idFields = fields.stream().filter(f -> f.isAnnotationPresent(Id.class)).toList();
+        Optional<String> idName = Optional.empty();
+        if(idFields.size() > 1)
+            throw new ObjectRelationMappingException("Multiple IDs are not supported for the class " + type.getSimpleName());
+        else if(idFields.size() == 1) {
+            Field idField = idFields.get(0);
+            String idFieldName = idField.getAnnotation(Column.class).name();
+            if (idFieldName.length() <= 0)
+                idFieldName = idField.getName();
+
+            idName = Optional.of(idFieldName);
+        }
 
         Constructor<T> constructor;
         try {
@@ -74,6 +89,6 @@ public interface Repository<T> {
             columns.put(columnName, column);
         }
 
-        return new EntityMetadata<T>(tableName, columns, constructor);
+        return new EntityMetadata<T>(tableName, columns, constructor, idName);
     }
 }

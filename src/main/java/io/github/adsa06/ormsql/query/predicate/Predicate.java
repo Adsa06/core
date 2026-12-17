@@ -4,18 +4,33 @@ import java.util.List;
 
 import io.github.adsa06.cbm.CustomBundleManager;
 
-public interface Predicate {
-    String toSql(CustomBundleManager bundle); // devuelve algo como "edad > ?"
+/**
+ *  Predicate p = Predicate.eq("valor", 5);
+ * 
+ *  Con static import
+ *  Predicate p2 = and(
+ *      eq("valor", 5),
+ *      or(
+ *          eq("color", "rojo"),
+ *          eq("color", "azul")
+ *      )
+ *  );
+ */
+public abstract class Predicate {
+    
+    // devuelve algo como "edad > ?"
+    public abstract String toSql(CustomBundleManager bundle);
 
-    List<Object> getParams(); // devuelve [18]
+    // devuelve [18]
+    public abstract List<Object> getParams();
 
     // LogicalOperator
     static Predicate and(Predicate... predicados) {
-        return new CompositePredicate(predicados, LogicalOperator.AND);
+        return new CompositePredicate(LogicalOperator.AND, predicados);
     }
 
     static Predicate or(Predicate... predicados) {
-        return new CompositePredicate(predicados, LogicalOperator.OR);
+        return new CompositePredicate(LogicalOperator.OR, predicados);
     }
 
     // Operator

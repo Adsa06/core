@@ -7,10 +7,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 import io.github.adsa06.cbm.CustomBundleManager;
 import io.github.adsa06.ormsql.config.ThrowingSupplier;
@@ -156,7 +154,7 @@ public class SimpleRepository<T> implements Repository<T> {
             stmt.setObject(1, args);
 
         } catch (SQLException e) {
-            throw new ObjectRelationMappingException("Exception in the statment or resultset", e);
+            throw new ObjectRelationMappingException("Exception in the statement or resultset", e);
         } catch (IllegalArgumentException e) {
             throw new ObjectRelationMappingException("Cannot instantiate the object", e);
         }

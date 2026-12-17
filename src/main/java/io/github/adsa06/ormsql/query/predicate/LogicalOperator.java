@@ -4,13 +4,13 @@ public enum LogicalOperator {
     AND("and"),
     OR("or");
 
-    private String statmentId;
+    private final String statementId;
 
-    LogicalOperator(String statmentId) {
-        this.statmentId = statmentId;
+    LogicalOperator(String statementId) {
+        this.statementId = statementId;
     }
 
-    public String getStatmentId() {
-        return statmentId;
+    public String getStatementId() {
+        return statementId;
     }
 }

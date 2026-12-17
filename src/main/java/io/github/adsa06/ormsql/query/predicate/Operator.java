@@ -9,13 +9,13 @@ public enum Operator {
     NOTEQ("notEqualTo"),
     LIKE("like");
 
-    private String statmentId;
+    private final String statmentId;
 
-    Operator(String statmentId) {
-        this.statmentId = statmentId;
+    Operator(String statementId) {
+        this.statmentId = statementId;
     }
 
-    public String getStatmentId() {
+    public String getStatementId() {
         return statmentId;
     }
 }

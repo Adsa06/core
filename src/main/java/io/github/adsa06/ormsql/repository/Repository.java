@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
+import java.util.stream.Stream;
 
 import io.github.adsa06.ormsql.exception.ObjectRelationMappingException;
 import io.github.adsa06.ormsql.mapping.annotation.Column;
@@ -20,6 +21,11 @@ public interface Repository<T> {
     record ColumnMetadata<T>(BiConsumer<T, Object> setter, Function<T, Object> getter) {}
     record EntityMetadata<T>(String tableName, Map<String, ColumnMetadata<T>> columns, Constructor<T> constructor, Optional<String> idName) {}
 
+    // Como la metadata se guarda en el repository no puedo generar tablas con relaciones porque si no se ejecutaria varias veces
+    default void buildDatabase(EntityMetadata<T> meta) {
+
+    }
+
     default EntityMetadata<T> resolveMetadata(Class<T> type) throws ObjectRelationMappingException {
 
         if (type.getSuperclass() != null && type.getSuperclass() != Object.class)
@@ -30,7 +36,7 @@ public interface Repository<T> {
 
         String tableName = type.getAnnotation(Table.class).name();
 
-        List<Field> fields = List.of(type.getDeclaredFields()).stream()
+        List<Field> fields = Stream.of(type.getDeclaredFields())
                 .filter(f -> f.isAnnotationPresent(Column.class))
                 .filter(f -> !Modifier.isStatic(f.getModifiers()))
                 .toList();
@@ -40,9 +46,9 @@ public interface Repository<T> {
         if(idFields.size() > 1)
             throw new ObjectRelationMappingException("Multiple IDs are not supported for the class " + type.getSimpleName());
         else if(idFields.size() == 1) {
-            Field idField = idFields.get(0);
+            Field idField = idFields.getFirst();
             String idFieldName = idField.getAnnotation(Column.class).name();
-            if (idFieldName.length() <= 0)
+            if (idFieldName.isEmpty())
                 idFieldName = idField.getName();
 
             idName = Optional.of(idFieldName);

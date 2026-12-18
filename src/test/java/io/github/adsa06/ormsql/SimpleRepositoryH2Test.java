@@ -12,7 +12,7 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import io.github.adsa06.ormsql.config.DatabaseInitializer;
+import io.github.adsa06.ormsql.config.Database;
 import io.github.adsa06.ormsql.config.Dialect;
 import io.github.adsa06.ormsql.exception.ObjectRelationMappingException;
 import io.github.adsa06.ormsql.mapping.annotation.Column;
@@ -36,7 +36,7 @@ class SimpleRepositoryH2Test {
 
     @Test
     void findAllMapsH2RowsToAnnotatedEntity() throws SQLException, ObjectRelationMappingException {
-        SimpleRepository<User> repository = new DatabaseInitializer(JDBC_URL, Dialect.H2).getSimpleRepository(User.class);
+        SimpleRepository<User> repository = new Database(JDBC_URL, Dialect.H2).getSimpleRepository(User.class);
 
         List<User> users = repository.find();
 
@@ -54,7 +54,7 @@ class SimpleRepositoryH2Test {
             statement.executeUpdate("INSERT INTO users (id, name) VALUES (7, 'Linus')");
         }
 
-        SimpleRepository<UserWithDefaultColumns> repository = new DatabaseInitializer(JDBC_URL, Dialect.H2).getSimpleRepository(UserWithDefaultColumns.class);
+        SimpleRepository<UserWithDefaultColumns> repository = new Database(JDBC_URL, Dialect.H2).getSimpleRepository(UserWithDefaultColumns.class);
         List<UserWithDefaultColumns> users = repository.find();
 
         assertEquals(List.of(new UserWithDefaultColumns(7, "Linus")), users);
@@ -62,7 +62,7 @@ class SimpleRepositoryH2Test {
 
     @Test
     void findAllRejectsEntityWithoutTableAnnotation() throws SQLException, ObjectRelationMappingException {
-        DatabaseInitializer databaseInitializer = new DatabaseInitializer(JDBC_URL, Dialect.H2);
+        Database databaseInitializer = new Database(JDBC_URL, Dialect.H2);
 
         assertThrows(IllegalStateException.class, () -> databaseInitializer.getSimpleRepository(UnmappedUser.class));
     }
